@@ -1,0 +1,28 @@
+# ===== Keil 编译产物 =====
+# 中间文件
+*.o
+*.d
+*.crf
+*.dep
+*.bak
+*.Bak
+
+# 根目录输出文件（Keil 旧配置遗留）
+/m.axf
+/m.hex
+/m.htm
+/m.map
+/m.lnp
+/m.sct
+/m_m.dep
+/m.build_log.htm
+
+# Keil 输出目录（新配置正确路径）
+MDK-ARM/m/
+
+# Keil 用户界面状态（机器相关）
+MDK-ARM/*.uvguix.*
+
+# ===== 临时文件 =====
+/tmp_*
+/oled_pdf_extract.txt
