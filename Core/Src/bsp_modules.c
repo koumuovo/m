@@ -7,5 +7,6 @@ void BSP_Modules_Init(void)
   GraySensor_Init();
   SoftI2C_Init(SOFT_I2C_BUS_MPU);
   SoftI2C_Init(SOFT_I2C_BUS_OLED);
-  Vofa_Init();
+  MPU6050_Init();
+  SpeedControl_Init();
 }

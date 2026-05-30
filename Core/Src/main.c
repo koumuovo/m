@@ -26,6 +26,8 @@
 /* USER CODE BEGIN Includes */
 #include "bsp_modules.h"
 #include "debug_page.h"
+#include "speed_control.h"
+#include "vofa.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -35,6 +37,15 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+/* 灰度硬件采样留在前台慢任务。 */
+#define GRAY_TASK_PERIOD_MS        5U
+/* 基础循迹已启用。 */
+#define TRACK_CONTROL_ENABLE       1U
+/* 循迹 PD 参数由 VOFA+ 在线调参 (g_vofa_tune)，默认值见 vofa.c。 */
+#define TRACK_KP_DEN               1
+#define TRACK_KD_DEN               1
+/* 板载 KEY0 中断防抖时间，单位 ms。 */
+#define MOTOR_KEY_DEBOUNCE_MS      100U
 
 /* USER CODE END PD */
 
@@ -46,20 +57,163 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-uint32_t oled_tick_ms;
-uint32_t motor_test_tick_ms;
-uint8_t motor_test_state;
+static uint32_t g_debug_tick_ms;
+static uint32_t g_gray_tick_ms;
+static uint32_t g_imu_tick_ms;
+static int16_t g_track_error;
+static int16_t g_track_last_error;
+static volatile uint8_t g_motor_key_toggle_request;
+static volatile uint32_t g_motor_key_last_irq_tick_ms;
 /* USER CODE BEGIN PV */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
+static void Background_TaskDispatch(void);
+static void Control_Task_10ms(void);
+static void Track_Task_10ms(void);
+static void Imu_Task_10ms(void);
+static void Debug_Task_100ms(void);
+static void MotorEnable_KeyTask(void);
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void Background_TaskDispatch(void)
+{
+  uint32_t now_tick_ms;
+
+  now_tick_ms = HAL_GetTick();
+
+  if ((now_tick_ms - g_gray_tick_ms) >= GRAY_TASK_PERIOD_MS)
+  {
+    g_gray_tick_ms = now_tick_ms;
+    GraySensor_Update();
+  }
+
+  if ((now_tick_ms - g_imu_tick_ms) >= 10U)
+  {
+    g_imu_tick_ms = now_tick_ms;
+    Imu_Task_10ms();
+  }
+
+  MotorEnable_KeyTask();
+
+  if ((now_tick_ms - g_debug_tick_ms) >= 100U)
+  {
+    g_debug_tick_ms = now_tick_ms;
+    Debug_Task_100ms();
+  }
+}
+
+static void Control_Task_10ms(void)
+{
+  Encoder_Update_10ms();
+  SpeedControl_Update_10ms();
+}
+
+static void Track_Task_10ms(void)
+{
+  uint8_t gray_bits;
+  int16_t weighted_sum;
+  int16_t active_count;
+  int16_t center_error;
+  int16_t delta_error;
+  int16_t turn_out;
+  int16_t left_target;
+  int16_t right_target;
+
+  gray_bits = GraySensor_GetLatestInverted();
+
+#if (TRACK_CONTROL_ENABLE != 0U)
+  weighted_sum = 0;
+  active_count = 0;
+
+  if ((gray_bits & 0x01U) != 0U) { weighted_sum -= 7; active_count++; }
+  if ((gray_bits & 0x02U) != 0U) { weighted_sum -= 5; active_count++; }
+  if ((gray_bits & 0x04U) != 0U) { weighted_sum -= 3; active_count++; }
+  if ((gray_bits & 0x08U) != 0U) { weighted_sum -= 1; active_count++; }
+  if ((gray_bits & 0x10U) != 0U) { weighted_sum += 1; active_count++; }
+  if ((gray_bits & 0x20U) != 0U) { weighted_sum += 3; active_count++; }
+  if ((gray_bits & 0x40U) != 0U) { weighted_sum += 5; active_count++; }
+  if ((gray_bits & 0x80U) != 0U) { weighted_sum += 7; active_count++; }
+
+  if (active_count == 0)
+  {
+    SpeedControl_SetTarget(g_vofa_tune.track_base_speed, g_vofa_tune.track_base_speed);
+    return;
+  }
+
+  center_error = (int16_t)(weighted_sum / active_count);
+  delta_error = (int16_t)(center_error - g_track_last_error);
+  turn_out = (int16_t)(((center_error * g_vofa_tune.track_kp_num) / TRACK_KP_DEN)
+                     + ((delta_error * g_vofa_tune.track_kd_num) / TRACK_KD_DEN));
+
+  if (turn_out > g_vofa_tune.track_turn_limit)
+  {
+    turn_out = g_vofa_tune.track_turn_limit;
+  }
+  else if (turn_out < (int16_t)(-g_vofa_tune.track_turn_limit))
+  {
+    turn_out = (int16_t)(-g_vofa_tune.track_turn_limit);
+  }
+
+  left_target = (int16_t)(g_vofa_tune.track_base_speed + turn_out);
+  right_target = (int16_t)(g_vofa_tune.track_base_speed - turn_out);
+  SpeedControl_SetTarget(left_target, right_target);
+  g_track_error = center_error;
+  g_track_last_error = center_error;
+#endif
+}
+
+static void Imu_Task_10ms(void)
+{
+  MPU6050_Update_10ms();
+}
+
+static void Debug_Task_100ms(void)
+{
+  SpeedControl_StatusTypeDef sc_status;
+
+  DebugPage_SetYaw(MPU6050_GetYawDeg());
+  DebugPage_Update_100ms();
+
+  sc_status = SpeedControl_GetStatus();
+  {
+    float vofa_data[4];
+    vofa_data[0] = (float)sc_status.left_target_counts;
+    vofa_data[1] = (float)sc_status.left_measured_counts;
+    vofa_data[2] = (float)sc_status.right_target_counts;
+    vofa_data[3] = (float)sc_status.right_measured_counts;
+    NVIC_DisableIRQ(USART2_IRQn);
+    Vofa_SendFloats(vofa_data, 4, 10);
+    NVIC_EnableIRQ(USART2_IRQn);
+  }
+  Vofa_ProcessCommands();
+}
+
+static void MotorEnable_KeyTask(void)
+{
+  uint8_t key_state;
+
+  key_state = (uint8_t)HAL_GPIO_ReadPin(KEY0_PE4_GPIO_Port, KEY0_PE4_Pin);
+  DebugPage_SetMotorKeyState(key_state, Motor_IsEnabled());
+
+  if (g_motor_key_toggle_request != 0U)
+  {
+    g_motor_key_toggle_request = 0U;
+    if (Motor_IsEnabled() == 0U)
+    {
+      Motor_Enable();
+    }
+    else
+    {
+      Motor_Disable();
+    }
+  }
+}
 
 /* USER CODE END 0 */
 
@@ -97,12 +251,25 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   MX_TIM3_Init();
+  MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
+  /* 启动自检：发送可读 ASCII 验证串口链路 */
+  {
+    static const char boot_msg[] = "\r\n=== USART2 OK ===\r\n";
+    HAL_UART_Transmit(&huart2, (uint8_t *)boot_msg, (uint16_t)(sizeof(boot_msg) - 1U), 200U);
+  }
   BSP_Modules_Init();
+  Vofa_Init();
   DebugPage_Init();
-  oled_tick_ms = HAL_GetTick();
-  motor_test_tick_ms = HAL_GetTick();
-  motor_test_state = 0U;
+  g_debug_tick_ms = HAL_GetTick();
+  g_gray_tick_ms = HAL_GetTick();
+  g_imu_tick_ms = HAL_GetTick();
+  g_track_error = 0;
+  g_track_last_error = 0;
+  g_motor_key_toggle_request = 0U;
+  g_motor_key_last_irq_tick_ms = 0U;
+  GraySensor_Update();
+  HAL_TIM_Base_Start_IT(&htim6);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -112,33 +279,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    if ((HAL_GetTick() - oled_tick_ms) >= 100U)
-    {
-      oled_tick_ms = HAL_GetTick();
-      DebugPage_Update_100ms();
-    }
-
-//    if ((HAL_GetTick() - motor_test_tick_ms) >= 2000U)
-//    {
-//      motor_test_tick_ms = HAL_GetTick();
-//      if (motor_test_state == 0U)
-//      {
-//        motor_test_state = 1U;
-//      }
-//      else
-//      {
-//        motor_test_state = 0U;
-//      }
-//    }
-
-//    if (motor_test_state == 0U)
-//    {
-//      Motor_SetPwm(0, 0);
-//    }
-//    else
-//    {
-//      Motor_SetPwm(300, 300);
-//    }
+    Background_TaskDispatch();
   }
   /* USER CODE END 3 */
 }
@@ -181,6 +322,37 @@ void SystemClock_Config(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART2)
+  {
+    Vofa_RxCpltCallback();
+  }
+}
+
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+{
+  if (htim->Instance == TIM6)
+  {
+    Control_Task_10ms();
+    Track_Task_10ms();
+  }
+}
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+  uint32_t now_tick_ms;
+
+  if (GPIO_Pin == KEY0_PE4_Pin)
+  {
+    now_tick_ms = HAL_GetTick();
+    if ((now_tick_ms - g_motor_key_last_irq_tick_ms) >= MOTOR_KEY_DEBOUNCE_MS)
+    {
+      g_motor_key_last_irq_tick_ms = now_tick_ms;
+      g_motor_key_toggle_request = 1U;
+    }
+  }
+}
 
 /* USER CODE END 4 */
 

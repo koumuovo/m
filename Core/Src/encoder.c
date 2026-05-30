@@ -1,8 +1,14 @@
 #include "encoder.h"
 #include "tim.h"
 
+/* 左轮编码器测速极性，保持 1 表示当前计数方向不翻转，改为 -1 可整体反向。 */
+#define ENCODER_LEFT_SPEED_SIGN    1
+/* 右轮编码器测速极性，保持 1 表示当前计数方向不翻转，改为 -1 可整体反向。 */
+#define ENCODER_RIGHT_SPEED_SIGN   1
+
 static int16_t g_left_last_count;
 static int16_t g_right_last_count;
+static Encoder_SpeedTypeDef g_encoder_speed;
 
 void Encoder_Init(void)
 {
@@ -37,6 +43,8 @@ void Encoder_ResetAll(void)
 {
   Encoder_ResetLeft();
   Encoder_ResetRight();
+  g_encoder_speed.left_speed_counts = 0;
+  g_encoder_speed.right_speed_counts = 0;
 }
 
 Encoder_SampleTypeDef Encoder_Sample(void)
@@ -57,4 +65,18 @@ Encoder_SampleTypeDef Encoder_Sample(void)
   g_right_last_count = right_now;
 
   return sample;
+}
+
+Encoder_SpeedTypeDef Encoder_GetSpeed(void)
+{
+  return g_encoder_speed;
+}
+
+void Encoder_Update_10ms(void)
+{
+  Encoder_SampleTypeDef sample;
+
+  sample = Encoder_Sample();
+  g_encoder_speed.left_speed_counts = (int16_t)(sample.left_delta * ENCODER_LEFT_SPEED_SIGN);
+  g_encoder_speed.right_speed_counts = (int16_t)(sample.right_delta * ENCODER_RIGHT_SPEED_SIGN);
 }

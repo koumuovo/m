@@ -63,6 +63,8 @@ void Error_Handler(void);
 #define MOTOR_STBY_PC9_GPIO_Port GPIOC
 #define MOTOR_STBY_PC4_Pin GPIO_PIN_4
 #define MOTOR_STBY_PC4_GPIO_Port GPIOC
+#define KEY0_PE4_Pin GPIO_PIN_4
+#define KEY0_PE4_GPIO_Port GPIOE
 
 /* USER CODE END Private defines */
 

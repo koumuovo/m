@@ -22,11 +22,21 @@ virtualFolder:
               files:
                 - path: ../Core/Src/main.c
                 - path: ../Core/Src/gpio.c
-                - path: ../Core/Src/dma.c
                 - path: ../Core/Src/tim.c
                 - path: ../Core/Src/usart.c
                 - path: ../Core/Src/stm32f1xx_it.c
                 - path: ../Core/Src/stm32f1xx_hal_msp.c
+                - path: ../Core/Src/bsp_modules.c
+                - path: ../Core/Src/motor.c
+                - path: ../Core/Src/encoder.c
+                - path: ../Core/Src/gray_sensor.c
+                - path: ../Core/Src/mpu6050.c
+                - path: ../Core/Src/speed_control.c
+                - path: ../Core/Src/soft_i2c.c
+                - path: ../Core/Src/vofa.c
+                - path: ../Core/Src/oled.c
+                - path: ../Core/Src/debug_page.c
+                - path: ../Core/Src/seekfree_assistant.c
               folders: []
     - name: Drivers
       files: []
@@ -75,7 +85,8 @@ targets:
         - RTE/_m
       libList: []
     excludeList: []
-    settings: {}
+    settings:
+      debugger: cortex-debug
     toolchain: AC5
     toolchainConfigMap:
       AC5:
@@ -173,7 +184,7 @@ targets:
                 startAddr: "0x8000000"
               tag: IROM
             - id: 2
-              isChecked: true
+              isChecked: false
               isStartup: false
               mem:
                 size: "0x0"
@@ -190,4 +201,14 @@ targets:
         otherCmds: ""
         proType: 1
         speed: 8000
-    uploader: JLink
+      STLink:
+        address: "0x8000000"
+        bin: ""
+        elFile: None
+        optionBytes: .eide/m.st.option.bytes.ini
+        otherCmds: ""
+        proType: SWD
+        resetMode: default
+        runAfterProgram: true
+        speed: 4000
+    uploader: STLink

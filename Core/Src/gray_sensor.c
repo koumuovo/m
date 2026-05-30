@@ -1,39 +1,51 @@
 #include "gray_sensor.h"
 
+/* ä¸²è¡Œç°åº¦æ—¶é’Ÿé«˜ç”µå¹³è‡³å°‘ä¿æŒ 5usã€‚ */
+#define GRAY_SENSOR_CLK_HIGH_US     5U
+/* ä¸¤å¸§ä¹‹é—´è‡³å°‘é—´éš” 1msï¼Œç”¨äºŽè§¦å‘å†…éƒ¨å½’é›¶åŒæ­¥ã€‚ */
+#define GRAY_SENSOR_FRAME_RESET_MS  1U
+
+/* å¤šæ¬¡é‡‡æ ·æŠ•ç¥¨æ¬¡æ•°ï¼Œå¥‡æ•°ï¼Œè¶…è¿‡åŠæ•°ä¸º1æ‰ç®—è§¦çº¿ã€‚ */
+#define GRAY_SENSOR_VOTE_COUNT      3U
+
+static uint8_t g_gray_sensor_latest_raw;
+
+static void GraySensor_DelayUs(uint16_t delay_us);
+
 void GraySensor_Init(void)
 {
-  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_SET);
-  HAL_Delay(1);
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0U;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+  g_gray_sensor_latest_raw = 0U;
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_RESET);
+  HAL_Delay(GRAY_SENSOR_FRAME_RESET_MS);
 }
 
 uint8_t GraySensor_ReadRaw(void)
 {
-  uint8_t data = 0;
+  uint8_t data;
+  uint8_t index;
 
-  for (uint8_t index = 0; index < 8U; index++)
+  data = 0U;
+  for (index = 0U; index < 8U; index++)
   {
-    // 1. À­µÍ CLK£¬¸æËß´«¸ÐÆ÷×¼±¸Êä³öÊý¾Ý
+    /* æ‰‹å†Œè¦æ±‚ä½Žç”µå¹³è¯» DATã€‚ */
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_RESET);
-    
-    // ¼òµ¥ÑÓÊ±¼¸Î¢ÃëµÈ´ýÐÅºÅÎÈ¶¨¼´¿É£¨ÑÏ½ûÊ¹ÓÃ HAL_Delay£©
-    for(volatile int j = 0; j < 10; j++) {}
-
-		// 2. ¶ÁÈ¡ DAT Êý¾Ý²¢¾µÏñ·­×ªÅÅÁÐ
     if (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_11) == GPIO_PIN_SET)
     {
-      data |= (1 << (7 - index)); // <--- ÐÞ¸ÄÕâÒ»ÐÐ
+      data |= (uint8_t)(1U << index);
     }
 
-    // 3. À­¸ß CLK£¬²úÉúÉÏÉýÑØÈÃ´«¸ÐÆ÷ÄÚ²¿ÒÆÎ»
+    /* æ‰‹å†Œè¦æ±‚é«˜ç”µå¹³ä¿æŒè‡³å°‘ 5usã€‚ */
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_SET);
-    
-    // 4. ÊÖ²á¹æ¶¨£ºCLK µÄ¸ßµçÆ½Ò»¶¨ÒªÎ¬³ÖÖÁÉÙ 5us
-    for(volatile int j = 0; j < 50; j++) {}
+    GraySensor_DelayUs(GRAY_SENSOR_CLK_HIGH_US);
   }
 
-  // 5. ÍêÕû¶ÁÍê 8 Î»ºó£¬ÑÓÊ±´óÓÚ 1ms£¬ÈÃ´«¸ÐÆ÷ÄÚ²¿Ö¡¡°¹éÁã¡±£¬×¼±¸ÏÂÒ»ÂÖ¶ÁÈ¡
-  HAL_Delay(2); 
-
+  /* ä¸€å¸§ç»“æŸåŽè‡³å°‘ç­‰å¾… 1msï¼Œè®©å†…éƒ¨ç§»ä½å¯„å­˜å™¨å½’é›¶åŒæ­¥ã€‚ */
+  HAL_Delay(GRAY_SENSOR_FRAME_RESET_MS);
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_RESET);
   return data;
 }
 
@@ -53,4 +65,71 @@ uint8_t GraySensor_GetBit(uint8_t index)
 
   value = GraySensor_ReadInverted();
   return (uint8_t)((value >> index) & 0x01U);
+}
+
+void GraySensor_Update(void)
+{
+  uint8_t vote_count[8] = {0U};
+  uint8_t result;
+  uint8_t sample;
+  uint8_t i;
+  uint8_t bit;
+
+  for (i = 0U; i < GRAY_SENSOR_VOTE_COUNT; i++)
+  {
+    sample = GraySensor_ReadRaw();
+    for (bit = 0U; bit < 8U; bit++)
+    {
+      if ((sample & (uint8_t)(1U << bit)) != 0U)
+      {
+        vote_count[bit]++;
+      }
+    }
+  }
+
+  result = 0U;
+  for (bit = 0U; bit < 8U; bit++)
+  {
+    if (vote_count[bit] > (GRAY_SENSOR_VOTE_COUNT / 2U))
+    {
+      result |= (uint8_t)(1U << bit);
+    }
+  }
+
+  g_gray_sensor_latest_raw = result;
+}
+
+uint8_t GraySensor_GetLatestRaw(void)
+{
+  return g_gray_sensor_latest_raw;
+}
+
+uint8_t GraySensor_GetLatestInverted(void)
+{
+  return (uint8_t)(~g_gray_sensor_latest_raw);
+}
+
+uint8_t GraySensor_GetLatestBit(uint8_t index)
+{
+  uint8_t value;
+
+  if (index >= 8U)
+  {
+    return 0U;
+  }
+
+  value = GraySensor_GetLatestInverted();
+  return (uint8_t)((value >> index) & 0x01U);
+}
+
+static void GraySensor_DelayUs(uint16_t delay_us)
+{
+  uint32_t start_cycle;
+  uint32_t wait_cycles;
+
+  start_cycle = DWT->CYCCNT;
+  wait_cycles = ((uint32_t)delay_us * (SystemCoreClock / 1000000U));
+  while ((DWT->CYCCNT - start_cycle) < wait_cycles)
+  {
+  }
 }

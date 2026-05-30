@@ -38,34 +38,31 @@ static const uint8_t g_font_Y[7] = {0x22,0x22,0x14,0x08,0x08,0x08,0x08};
 void OLED_Init(void)
 {
   HAL_Delay(100);
-  OLED_WriteCommand(0xAEU);
-  OLED_WriteCommand(0x20U);
-  OLED_WriteCommand(0x10U);
-  OLED_WriteCommand(0xB0U);
-  OLED_WriteCommand(0xC8U);
-  OLED_WriteCommand(0x00U);
-  OLED_WriteCommand(0x10U);
-  OLED_WriteCommand(0x40U);
-  OLED_WriteCommand(0x81U);
-  OLED_WriteCommand(0x7FU);
-  OLED_WriteCommand(0xA1U);
-  OLED_WriteCommand(0xA6U);
-  OLED_WriteCommand(0xA8U);
-  OLED_WriteCommand(0x3FU);
-  OLED_WriteCommand(0xA4U);
-  OLED_WriteCommand(0xD3U);
-  OLED_WriteCommand(0x00U);
-  OLED_WriteCommand(0xD5U);
-  OLED_WriteCommand(0xF0U);
-  OLED_WriteCommand(0xD9U);
-  OLED_WriteCommand(0x22U);
-  OLED_WriteCommand(0xDAU);
-  OLED_WriteCommand(0x12U);
-  OLED_WriteCommand(0xDBU);
-  OLED_WriteCommand(0x20U);
-  OLED_WriteCommand(0x8DU);
-  OLED_WriteCommand(0x14U);
-  OLED_WriteCommand(0xAFU);
+  OLED_WriteCommand(0xAEU);  /* Display OFF */
+  OLED_WriteCommand(0xD5U);  /* Set Display Clock Divide Ratio */
+  OLED_WriteCommand(0x80U);  /* Default ratio */
+  OLED_WriteCommand(0xA8U);  /* Set Multiplex Ratio */
+  OLED_WriteCommand(0x3FU);  /* 1/64 duty */
+  OLED_WriteCommand(0xD3U);  /* Set Display Offset */
+  OLED_WriteCommand(0x00U);  /* No offset */
+  OLED_WriteCommand(0x40U);  /* Set Display Start Line */
+  OLED_WriteCommand(0x8DU);  /* Charge Pump Setting */
+  OLED_WriteCommand(0x14U);  /* Enable charge pump */
+  OLED_WriteCommand(0x20U);  /* Set Memory Addressing Mode */
+  OLED_WriteCommand(0x02U);  /* Page Addressing Mode */
+  OLED_WriteCommand(0xA1U);  /* Segment Re-map (COL127=SEG0) */
+  OLED_WriteCommand(0xC8U);  /* COM Output Scan Direction (remapped) */
+  OLED_WriteCommand(0xDAU);  /* Set COM Pins Hardware Configuration */
+  OLED_WriteCommand(0x12U);  /* Alternative COM pin configuration */
+  OLED_WriteCommand(0x81U);  /* Set Contrast Control */
+  OLED_WriteCommand(0x7FU);  /* Contrast default */
+  OLED_WriteCommand(0xD9U);  /* Set Pre-charge Period */
+  OLED_WriteCommand(0xF1U);  /* Phase1=1 DCLK, Phase2=15 DCLKs */
+  OLED_WriteCommand(0xDBU);  /* Set VCOMH Deselect Level */
+  OLED_WriteCommand(0x30U);  /* ~0.77 x VCC */
+  OLED_WriteCommand(0xA4U);  /* Entire Display ON (follow RAM) */
+  OLED_WriteCommand(0xA6U);  /* Normal Display (not inverted) */
+  OLED_WriteCommand(0xAFU);  /* Display ON */
   OLED_Clear();
   OLED_Refresh();
 }
@@ -233,7 +230,6 @@ static void OLED_WriteData(uint8_t data)
 
 static void OLED_SetCursor(uint8_t page, uint8_t column)
 {
-	column += 2U;  // <--- 增加这一行，为 SH1106 补偿 2 像素的列偏移
   OLED_WriteCommand((uint8_t)(0xB0U + page));
   OLED_WriteCommand((uint8_t)(((column & 0xF0U) >> 4U) | 0x10U));
   OLED_WriteCommand((uint8_t)(column & 0x0FU));

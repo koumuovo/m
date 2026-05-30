@@ -48,7 +48,7 @@
             <NotGenerated>0</NotGenerated>
             <InvalidFlash>1</InvalidFlash>
           </TargetStatus>
-          <OutputDirectory>m\</OutputDirectory>
+          <OutputDirectory>.\m\</OutputDirectory>
           <OutputName>m</OutputName>
           <CreateExecutable>1</CreateExecutable>
           <CreateLib>0</CreateLib>
@@ -81,7 +81,7 @@
           </BeforeMake>
           <AfterMake>
             <RunUserProg1>0</RunUserProg1>
-            <RunUserProg2>1</RunUserProg2>
+            <RunUserProg2>0</RunUserProg2>
             <UserProg1Name></UserProg1Name>
             <UserProg2Name></UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>
@@ -184,6 +184,9 @@
             <hadXRAM>0</hadXRAM>
             <uocXRam>0</uocXRam>
             <RvdsVP>0</RvdsVP>
+            <RvdsMve>0</RvdsMve>
+            <RvdsCdeCp>0</RvdsCdeCp>
+            <nBranchProt>0</nBranchProt>
             <hadIRAM2>0</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
@@ -350,7 +353,7 @@
             <NoWarn>0</NoWarn>
             <uSurpInc>0</uSurpInc>
             <useXO>0</useXO>
-            <uClangAs>0</uClangAs>
+            <ClangAsOpt>4</ClangAsOpt>
             <VariousControls>
               <MiscControls></MiscControls>
               <Define></Define>
@@ -442,6 +445,16 @@
               <FilePath>../Core/Src/gray_sensor.c</FilePath>
             </File>
             <File>
+              <FileName>mpu6050.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/mpu6050.c</FilePath>
+            </File>
+            <File>
+              <FileName>speed_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/speed_control.c</FilePath>
+            </File>
+            <File>
               <FileName>soft_i2c.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Core/Src/soft_i2c.c</FilePath>
@@ -460,6 +473,11 @@
               <FileName>debug_page.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Core/Src/debug_page.c</FilePath>
+            </File>
+            <File>
+              <FileName>seekfree_assistant.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Src\seekfree_assistant.c</FilePath>
             </File>
           </Files>
         </Group>
